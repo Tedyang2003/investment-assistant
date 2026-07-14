@@ -1,0 +1,61 @@
+from datetime import date
+
+import yfinance as yf
+
+from app.ingestion.provider import DataProvider, ProviderFundamentals, ProviderPriceBar, ProviderTickerMetadata
+
+# yfinance quoteType values we treat as ETFs; anything else falls back to "stock".
+_ETF_QUOTE_TYPES = {"ETF"}
+
+
+# Concrete DataProvider backed by the yfinance library. Ingestion code depends
+# only on DataProvider - this class is the one place yfinance's API surface
+# (history() DataFrame shape, .info dict keys) is allowed to leak in.
+class YFinanceDataProvider(DataProvider):
+    def get_ticker_metadata(self, ticker_symbol: str) -> ProviderTickerMetadata | None:
+        info = yf.Ticker(ticker_symbol).info
+
+        if not info or info.get("regularMarketPrice") is None:
+            return None
+
+        name = info.get("shortName") or info.get("longName") or ticker_symbol
+        quote_type = info.get("quoteType", "")
+        asset_type = "etf" if quote_type in _ETF_QUOTE_TYPES else "stock"
+
+        return ProviderTickerMetadata(name=name, asset_type=asset_type, exchange=info.get("exchange"))
+
+    def get_price_history(self, ticker_symbol: str, lookback_days: int = 365) -> list[ProviderPriceBar]:
+        history = yf.Ticker(ticker_symbol).history(period=f"{lookback_days}d")
+
+        bars = []
+        for row_date, row in history.iterrows():
+            bars.append(
+                ProviderPriceBar(
+                    date=row_date.date(),
+                    open=float(row["Open"]),
+                    high=float(row["High"]),
+                    low=float(row["Low"]),
+                    close=float(row["Close"]),
+                    volume=int(row["Volume"]),
+                )
+            )
+        return bars
+
+    def get_fundamentals(self, ticker_symbol: str) -> ProviderFundamentals | None:
+        info = yf.Ticker(ticker_symbol).info
+
+        # yfinance returns a near-empty dict for delisted/invalid symbols instead
+        # of raising - treat that as "no fundamentals available".
+        if not info or info.get("regularMarketPrice") is None:
+            return None
+
+        return ProviderFundamentals(
+            as_of=date.today(),
+            pe_ratio=info.get("trailingPE"),
+            pb_ratio=info.get("priceToBook"),
+            dividend_yield=info.get("dividendYield"),
+            debt_to_equity=info.get("debtToEquity"),
+            revenue_growth_yoy=info.get("revenueGrowth"),
+            earnings_growth_yoy=info.get("earningsGrowth"),
+            market_cap=info.get("marketCap"),
+        )

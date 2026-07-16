@@ -192,19 +192,28 @@ class AggregateScoreRepository:
         self.session = session
 
     # Upsert pattern. If Row exists update, else insert
-    def upsert(self, ticker_symbol: str, aggregate_score: float, source_count: int) -> AggregateScore:
+    def upsert(
+        self, ticker_symbol: str, aggregate_score: float, source_count: int, disagreement: float | None = None
+    ) -> AggregateScore:
         row = self.session.get(AggregateScore, ticker_symbol)
 
         # If no aggregate score for that ticker, create one
         if row is None:
             row = AggregateScore(
-                ticker_symbol=ticker_symbol, aggregate_score=aggregate_score, source_count=source_count
+                ticker_symbol=ticker_symbol,
+                aggregate_score=aggregate_score,
+                source_count=source_count,
+                disagreement=disagreement,
             )
             self.session.add(row)
         else:
-            row.aggregate_score, row.source_count = aggregate_score, source_count
+            row.aggregate_score, row.source_count, row.disagreement = aggregate_score, source_count, disagreement
         self.session.flush()
         return row
+
+    # Get a single ticker's aggregate row, if it's been scored yet
+    def get(self, ticker_symbol: str) -> AggregateScore | None:
+        return self.session.get(AggregateScore, ticker_symbol)
 
     # Get a full board ORDER BY highest score
     def list_board(self, limit: int = 100) -> list[AggregateScore]:

@@ -98,4 +98,9 @@ class AggregateScore(Base):
 
     # Number of sources that contributed to the aggregate score.
     source_count: Mapped[int] = mapped_column(Integer)
+
+    # max(score) - min(score) across contributing sources. Null when source_count < 2
+    # (disagreement requires at least two opinions to disagree). See Scoring Model.md
+    # "Design choice: spread, not conditional gating" for why this exists.
+    disagreement: Mapped[float | None] = mapped_column(Float, nullable=True)
     computed_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now(), onupdate=func.now())

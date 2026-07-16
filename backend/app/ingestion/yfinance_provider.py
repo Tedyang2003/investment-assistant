@@ -49,12 +49,30 @@ class YFinanceDataProvider(DataProvider):
         if not info or info.get("regularMarketPrice") is None:
             return None
 
+        # yfinance's debtToEquity is a percentage (e.g. 79.5 meaning 79.5%, a
+        # 0.795 ratio), not a plain ratio - confirmed against totalDebt /
+        # (bookValue * sharesOutstanding). Persona code (ValuePersona's
+        # DEBT_TO_EQUITY_TEMPER_THRESHOLD) assumes a plain ratio like
+        # pe_ratio/pb_ratio, so this must be normalized here, at the one
+        # place yfinance's raw field shapes are allowed to leak in.
+        raw_debt_to_equity = info.get("debtToEquity")
+        debt_to_equity = raw_debt_to_equity / 100 if raw_debt_to_equity is not None else None
+
+        # Same percentage-vs-fraction issue as debtToEquity: yfinance's
+        # dividendYield is percentage-point scaled (0.33 meaning 0.33%).
+        # Confirmed against trailingAnnualDividendYield, which is the same
+        # real yield already expressed as a fraction (0.0032). Normalized
+        # here so dividend_yield is a fraction like revenue/earnings growth,
+        # for whichever future persona reads it first.
+        raw_dividend_yield = info.get("dividendYield")
+        dividend_yield = raw_dividend_yield / 100 if raw_dividend_yield is not None else None
+
         return ProviderFundamentals(
             as_of=date.today(),
             pe_ratio=info.get("trailingPE"),
             pb_ratio=info.get("priceToBook"),
-            dividend_yield=info.get("dividendYield"),
-            debt_to_equity=info.get("debtToEquity"),
+            dividend_yield=dividend_yield,
+            debt_to_equity=debt_to_equity,
             revenue_growth_yoy=info.get("revenueGrowth"),
             earnings_growth_yoy=info.get("earningsGrowth"),
             market_cap=info.get("marketCap"),

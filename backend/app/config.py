@@ -10,7 +10,12 @@ class Settings(BaseSettings):
     
     # Finance Data Settings
     data_provider: str = "yfinance"
-    ticker_universe: list[str] = ["AAPL", "MSFT", "GOOGL", "AMZN", "SPY"]
+    ticker_universe: list[str] = [
+        "AAPL", "MSFT", "GOOGL", "AMZN", "SPY", "SOFI",
+        "NVDA", "META", "TSLA",  # more mega-cap tech + high-beta growth
+        "JPM", "JNJ", "XOM", "KO",  # value/dividend staples across financials, healthcare, energy, consumer
+        "QQQ",  # growth-tilted ETF, contrasts with SPY's broad market
+    ]
     enabled_signal_sources: list[str] = [
         "persona.value",
         "persona.growth",

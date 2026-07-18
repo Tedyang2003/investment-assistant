@@ -43,6 +43,23 @@ class TickerDetail(BaseModel):
     price_history: list[PriceBarOut]
 
 
+class DiscoveryRequest(BaseModel):
+    min_market_cap: float | None = None
+    exchange: str | None = None  # "nasdaq" | "nyse" | "amex" | None (all)
+    max_candidates: int | None = None
+
+
+class DiscoveryCandidateOut(BaseModel):
+    symbol: str
+    name: str
+    asset_type: str
+    market_cap: float | None
+    aggregate_score: float | None
+    source_count: int
+    disagreement: float | None
+    discovered_at: datetime
+
+
 class SignalSourceOut(BaseModel):
     source_id: str
     display_name: str

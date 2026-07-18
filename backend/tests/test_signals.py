@@ -6,7 +6,6 @@ from app.signals.base import SignalScore, SignalSource, SignalSourceMetadata
 from app.signals.registry import SignalSourceRegistry
 from app.storage.market_data_access import MarketDataAccess
 
-#  Fake source generator 
 class FakeSignalSource(SignalSource):
     """Minimal SignalSource test double - not a real strategy, just enough to
     prove the registry/interface mechanics work before real personas exist."""
@@ -44,7 +43,6 @@ class FakeSignalSource(SignalSource):
             if ticker in self._scores_by_ticker
         ]
 
-# Test source registration
 def test_register_then_get_returns_the_same_source():
     registry = SignalSourceRegistry()
     source = FakeSignalSource()
@@ -53,13 +51,11 @@ def test_register_then_get_returns_the_same_source():
 
     assert registry.get("fake.source") is source
 
-# Test retrieval of unknown source
 def test_get_unknown_source_id_returns_none():
     registry = SignalSourceRegistry()
 
     assert registry.get("does.not.exist") is None
 
-#  Test Duplicated source registration
 def test_registering_duplicate_source_id_raises():
     registry = SignalSourceRegistry()
     registry.register(FakeSignalSource(source_id="fake.source"))
@@ -67,7 +63,6 @@ def test_registering_duplicate_source_id_raises():
     with pytest.raises(ValueError):
         registry.register(FakeSignalSource(source_id="fake.source"))
 
-#  Test multi source registration
 def test_list_all_returns_every_registered_source():
     registry = SignalSourceRegistry()
     registry.register(FakeSignalSource(source_id="fake.one"))
@@ -77,7 +72,6 @@ def test_list_all_returns_every_registered_source():
 
     assert ids == {"fake.one", "fake.two"}
 
-# Test source return where ticker > source due to lack of ticker data 
 def test_source_can_return_fewer_scores_than_tickers_requested():
     source = FakeSignalSource(source_id="fake.source", scores_by_ticker={"AAPL": 0.5})
 

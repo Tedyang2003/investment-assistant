@@ -1,12 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate, useParams } from 'react-router-dom'
 import { fetchTickerDetail } from '../api/client'
 import type { SignalScoreOut } from '../api/types'
 import { PriceChart } from '../components/PriceChart'
-
-interface TickerDetailProps {
-  symbol: string
-  onBack: () => void
-}
 
 // Rationale values are a mix of raw floats (e.g. 305.9670013427734) and plain
 // counts (e.g. bars_available: 200) - round the former to 2dp, leave whole
@@ -34,7 +30,13 @@ function PersonaCard({ score }: { score: SignalScoreOut }) {
         <ul className="rationale-list">
           {rationaleEntries.map(([key, value]) => (
             <li key={key}>
-              <span>{key}</span>
+              <span>
+                {key
+                  .toLowerCase()
+                  .split('_')
+                  .map(word => word.charAt(0).toUpperCase() + word.slice(1))
+                  .join(' ')}
+              </span>
               <span>{formatRationaleValue(value)}</span>
             </li>
           ))}
@@ -44,16 +46,20 @@ function PersonaCard({ score }: { score: SignalScoreOut }) {
   )
 }
 
-export function TickerDetail({ symbol, onBack }: TickerDetailProps) {
+export function TickerDetail() {
+  const { symbol = '' } = useParams<{ symbol: string }>()
+  const navigate = useNavigate()
+
   const { data, isLoading, isError } = useQuery({
     queryKey: ['ticker', symbol],
     queryFn: () => fetchTickerDetail(symbol),
+    enabled: symbol !== '',
   })
 
   return (
     <div>
-      <a className="back-link" href="#" onClick={(e) => { e.preventDefault(); onBack() }}>
-        ← Back to board
+      <a className="back-link" href="#" onClick={(e) => { e.preventDefault(); navigate(-1) }}>
+        ← Back
       </a>
 
       {isLoading && <p>Loading {symbol}…</p>}

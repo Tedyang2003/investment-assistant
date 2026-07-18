@@ -60,9 +60,9 @@ def _seed_ticker(session_factory, symbol: str) -> None:
     session.close()
 
 
-# Run function to intercept the original app attributes/config with test items,
-# mirroring tests/test_ingest.py's _run helper.
 def _run(monkeypatch, test_session_factory, registry, enabled_source_ids):
+    """Points run_aggregation at the in-memory test session and a fixed set of
+    enabled sources before invoking it, mirroring tests/test_ingest.py's _run helper."""
     monkeypatch.setattr(aggregator_module, "SessionLocal", test_session_factory)
     monkeypatch.setattr(settings, "enabled_signal_sources", enabled_source_ids)
     aggregator_module.run_aggregation(registry)

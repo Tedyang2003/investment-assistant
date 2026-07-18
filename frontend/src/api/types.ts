@@ -41,6 +41,23 @@ export interface TickerDetail {
   price_history: PriceBarOut[]
 }
 
+export interface DiscoveryRequest {
+  min_market_cap?: number | null
+  exchange?: string | null
+  max_candidates?: number | null
+}
+
+export interface DiscoveryCandidateOut {
+  symbol: string
+  name: string
+  asset_type: string
+  market_cap: number | null
+  aggregate_score: number | null
+  source_count: number
+  disagreement: number | null
+  discovered_at: string
+}
+
 export interface SignalSourceOut {
   source_id: string
   display_name: string

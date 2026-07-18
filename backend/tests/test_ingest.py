@@ -40,17 +40,14 @@ class FakeDataProvider(DataProvider):
         return self._fundamentals.get(ticker_symbol)
 
 
-# Run function to intercept the original app attributes, modules and provideers with custom test items    
 def _run(monkeypatch, test_session_factory, provider, universe):
+    """Points run_ingestion at the in-memory test session and a fixed ticker
+    universe before invoking it."""
     monkeypatch.setattr(ingest_module, "SessionLocal", test_session_factory)
     monkeypatch.setattr(settings, "ticker_universe", universe)
     ingest_module.run_ingestion(provider)
 
 
-# a ticker with full data (metadata + price bar + fundamentals) 
-# gets all three persisted correctly: Ticker row exists and active, 
-# one PriceBar with the right close price, one FundamentalsSnapshot 
-# with the right PE ratio.
 def test_happy_path_ingests_metadata_price_and_fundamentals(monkeypatch, test_session_factory):
     provider = FakeDataProvider(
         metadata={"AAPL": ProviderTickerMetadata(name="Apple Inc.", asset_type="stock", exchange="NMS")},
@@ -73,7 +70,6 @@ def test_happy_path_ingests_metadata_price_and_fundamentals(monkeypatch, test_se
     session.close()
 
 
-# Test ticker entry exception and exclusion test 
 def test_one_ticker_failing_does_not_block_others(monkeypatch, test_session_factory):
     provider = FakeDataProvider(
         metadata={
@@ -91,7 +87,7 @@ def test_one_ticker_failing_does_not_block_others(monkeypatch, test_session_fact
     assert TickerRepository(session).get("MSFT") is None
     session.close()
 
-# Simulate invalid Symbol
+
 def test_missing_ticker_metadata_skips_ticker_entirely(monkeypatch, test_session_factory):
     provider = FakeDataProvider(metadata={"DELISTED": None})
 
@@ -101,7 +97,7 @@ def test_missing_ticker_metadata_skips_ticker_entirely(monkeypatch, test_session
     assert TickerRepository(session).get("DELISTED") is None
     session.close()
 
-# Test missing fundamentals yet ingestion still does history properly
+
 def test_missing_fundamentals_still_ingests_price_history(monkeypatch, test_session_factory):
     provider = FakeDataProvider(
         metadata={"AAPL": ProviderTickerMetadata(name="Apple Inc.", asset_type="stock", exchange="NMS")},
@@ -117,8 +113,9 @@ def test_missing_fundamentals_still_ingests_price_history(monkeypatch, test_sess
     session.close()
 
 
-# Test if ticker bar deactivation works 
-def test_ticker_dropped_from_universe_is_deactivated(monkeypatch, test_session_factory):
+def test_ticker_removed_from_env_after_seeding_stays_tracked(monkeypatch, test_session_factory):
+    """settings.ticker_universe is a one-time seed - once a ticker is known, dropping
+    it from .env has no effect. Untracking is an explicit action (see untrack())."""
     monkeypatch.setattr(ingest_module, "SessionLocal", test_session_factory)
 
     seed_provider = FakeDataProvider(
@@ -129,15 +126,64 @@ def test_ticker_dropped_from_universe_is_deactivated(monkeypatch, test_session_f
     ingest_module.run_ingestion(seed_provider)
 
     new_provider = FakeDataProvider(
-        metadata={"NEW": ProviderTickerMetadata(name="New Corp.", asset_type="stock", exchange="NMS")},
-        price_history={"NEW": [_BAR]},
+        metadata={
+            "OLD": ProviderTickerMetadata(name="Old Corp.", asset_type="stock", exchange="NMS"),
+            "NEW": ProviderTickerMetadata(name="New Corp.", asset_type="stock", exchange="NMS"),
+        },
+        price_history={"OLD": [_BAR], "NEW": [_BAR]},
     )
     monkeypatch.setattr(settings, "ticker_universe", ["NEW"])
 
-    # Ticker ingestion for new item and deactivation of old
     ingest_module.run_ingestion(new_provider)
 
     session = test_session_factory()
-    assert TickerRepository(session).get("OLD").is_active is False
+    assert TickerRepository(session).get("OLD").is_active is True
     assert TickerRepository(session).get("NEW").is_active is True
+    session.close()
+
+
+def test_explicitly_untracked_ticker_is_not_reseeded_while_still_in_env(monkeypatch, test_session_factory):
+    monkeypatch.setattr(ingest_module, "SessionLocal", test_session_factory)
+
+    provider = FakeDataProvider(
+        metadata={"OLD": ProviderTickerMetadata(name="Old Corp.", asset_type="stock", exchange="NMS")},
+        price_history={"OLD": [_BAR]},
+    )
+    monkeypatch.setattr(settings, "ticker_universe", ["OLD"])
+    ingest_module.run_ingestion(provider)
+
+    session = test_session_factory()
+    TickerRepository(session).untrack("OLD")
+    session.commit()
+    session.close()
+
+    # OLD is still sitting in settings.ticker_universe, but it's already "known" -
+    # seeding only applies to symbols never seen before, so it should stay untracked.
+    ingest_module.run_ingestion(provider)
+
+    session = test_session_factory()
+    assert TickerRepository(session).get("OLD").is_active is False
+    session.close()
+
+
+def test_promoted_discovered_ticker_gets_refreshed_even_though_never_in_env(monkeypatch, test_session_factory):
+    monkeypatch.setattr(ingest_module, "SessionLocal", test_session_factory)
+    monkeypatch.setattr(settings, "ticker_universe", [])
+
+    session = test_session_factory()
+    TickerRepository(session).upsert(
+        symbol="DISC", name="Discovered Co.", asset_type="stock", origin="discovered", is_active=True
+    )
+    session.commit()
+    session.close()
+
+    provider = FakeDataProvider(
+        metadata={"DISC": ProviderTickerMetadata(name="Discovered Co.", asset_type="stock", exchange="NMS")},
+        price_history={"DISC": [_BAR]},
+    )
+    ingest_module.run_ingestion(provider)
+
+    session = test_session_factory()
+    bars = PriceBarRepository(session).get_history("DISC")
+    assert len(bars) == 1 and bars[0].close == 100.5
     session.close()

@@ -5,7 +5,9 @@ from sqlalchemy.orm import Session
 
 from app.storage.repositories import FundamentalsSnapshotRepository, PriceBarRepository
 
-# Use of data class to inhibit class ties for SQL Alchemy ORM objects 
+
+# Plain dataclasses, not ORM models - keeps signal sources decoupled from
+# SQLAlchemy entirely, so they only ever see data, never a live session tie.
 @dataclass(frozen=True)
 class PriceBarData:
     date: date
@@ -28,10 +30,6 @@ class FundamentalsData:
     market_cap: float | None
 
 
-
-# Facade is built to be able to have infrastructure code for testing
-# This allows for entry to actual db but it makes other parts of our code easily swappable for another class
-# That gives fake data 
 class MarketDataAccess:
     """Read-only facade over the storage layer for signal sources. Signal sources
     depend on this, never on repositories/ORM models directly, so they stay

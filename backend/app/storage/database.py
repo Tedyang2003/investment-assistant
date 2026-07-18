@@ -7,21 +7,18 @@ from app.config import settings
 
 connect_args = {"check_same_thread": False} if settings.database_url.startswith("sqlite") else {}
 
-# Engine Definition
 engine = create_engine(settings.database_url, connect_args=connect_args)
-
-# Session Factory that produces sessions on demand  
 SessionLocal = sessionmaker(bind=engine, autoflush=False, autocommit=False)
 
-# Use Alchemys DB base class across DB class entities
-# Wrap our own base to add stuff if required
+
+# Our own subclass of SQLAlchemy's DeclarativeBase, so all ORM models share
+# one shared metadata/registry and there's a single place to extend it later.
 class Base(DeclarativeBase):
     pass
 
-# Create a new session via yield for 1 request. then close after 
-# sess = get_session()
-# first next(sess) <- try and yield session
-# second next(sess) <- close session
+
+# FastAPI dependency: yields a session for the request, then closes it once
+# the request finishes (the code after `yield` runs on teardown).
 def get_session() -> Generator[Session, None, None]:
     session = SessionLocal()
     try:

@@ -1,4 +1,4 @@
-import { useQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   createColumnHelper,
   flexRender,
@@ -8,7 +8,8 @@ import {
   type SortingState,
 } from '@tanstack/react-table'
 import { useState } from 'react'
-import { fetchTickers } from '../api/client'
+import { useNavigate } from 'react-router-dom'
+import { fetchTickers, untrackTicker } from '../api/client'
 import type { TickerBoardRow } from '../api/types'
 
 // Above this spread, the weighted average is treated as hiding real
@@ -18,41 +19,59 @@ const HIGH_DISAGREEMENT_THRESHOLD = 1.0
 
 const columnHelper = createColumnHelper<TickerBoardRow>()
 
-const columns = [
-  columnHelper.accessor('symbol', { header: 'Symbol' }),
-  columnHelper.accessor('name', { header: 'Name' }),
-  columnHelper.accessor('aggregate_score', {
-    header: 'Score',
-    cell: (info) => {
-      const value = info.getValue()
-      return <span className={value >= 0 ? 'score-positive' : 'score-negative'}>{value.toFixed(2)}</span>
-    },
-  }),
-  columnHelper.accessor('source_count', { header: 'Sources' }),
-  columnHelper.accessor('disagreement', {
-    header: 'Disagreement',
-    cell: (info) => {
-      const value = info.getValue()
-      if (value === null) return <span className="muted">—</span>
-      if (value >= HIGH_DISAGREEMENT_THRESHOLD) {
-        return <span className="badge-warning">⚠ {value.toFixed(2)}</span>
-      }
-      return <span>{value.toFixed(2)}</span>
-    },
-  }),
-]
-
-interface BoardProps {
-  onSelectTicker: (symbol: string) => void
-}
-
-export function Board({ onSelectTicker }: BoardProps) {
+export function Board() {
+  const navigate = useNavigate()
+  const queryClient = useQueryClient()
   const [sorting, setSorting] = useState<SortingState>([{ id: 'aggregate_score', desc: true }])
 
   const { data, isLoading, isError } = useQuery({
     queryKey: ['tickers'],
     queryFn: fetchTickers,
   })
+
+  const demoteMutation = useMutation({
+    mutationFn: untrackTicker,
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ['tickers'] }),
+  })
+
+  const columns = [
+    columnHelper.accessor('symbol', { header: 'Symbol' }),
+    columnHelper.accessor('name', { header: 'Name' }),
+    columnHelper.accessor('aggregate_score', {
+      header: 'Score',
+      cell: (info) => {
+        const value = info.getValue()
+        return <span className={value >= 0 ? 'score-positive' : 'score-negative'}>{value.toFixed(2)}</span>
+      },
+    }),
+    columnHelper.accessor('source_count', { header: 'Sources' }),
+    columnHelper.accessor('disagreement', {
+      header: 'Disagreement',
+      cell: (info) => {
+        const value = info.getValue()
+        if (value === null) return <span className="muted">—</span>
+        if (value >= HIGH_DISAGREEMENT_THRESHOLD) {
+          return <span className="badge-warning">⚠ {value.toFixed(2)}</span>
+        }
+        return <span>{value.toFixed(2)}</span>
+      },
+    }),
+    columnHelper.display({
+      id: 'actions',
+      cell: (info) => (
+        <button
+          className="chart-toolbar-btn"
+          onClick={(e) => {
+            e.stopPropagation()
+            demoteMutation.mutate(info.row.original.symbol)
+          }}
+          disabled={demoteMutation.isPending}
+        >
+          Demote
+        </button>
+      ),
+    }),
+  ]
 
   const table = useReactTable({
     data: data ?? [],
@@ -82,7 +101,7 @@ export function Board({ onSelectTicker }: BoardProps) {
       </thead>
       <tbody>
         {table.getRowModel().rows.map((row) => (
-          <tr key={row.id} onClick={() => onSelectTicker(row.original.symbol)}>
+          <tr key={row.id} onClick={() => navigate(`/tickers/${row.original.symbol}`)}>
             {row.getVisibleCells().map((cell) => (
               <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>
             ))}

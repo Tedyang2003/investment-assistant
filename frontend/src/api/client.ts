@@ -1,5 +1,5 @@
 import axios from 'axios'
-import type { SignalSourceOut, TickerBoardRow, TickerDetail } from './types'
+import type { DiscoveryCandidateOut, DiscoveryRequest, SignalSourceOut, TickerBoardRow, TickerDetail } from './types'
 
 const client = axios.create({ baseURL: '/' })
 
@@ -24,4 +24,23 @@ export async function triggerIngest(): Promise<void> {
 
 export async function triggerRecompute(): Promise<void> {
   await client.post('/api/scores/recompute')
+}
+
+export async function fetchDiscoveryCandidates(minMarketCap?: number | null): Promise<DiscoveryCandidateOut[]> {
+  const { data } = await client.get<DiscoveryCandidateOut[]>('/api/discovery/candidates', {
+    params: minMarketCap != null ? { min_market_cap: minMarketCap } : {},
+  })
+  return data
+}
+
+export async function triggerDiscovery(filters?: DiscoveryRequest): Promise<void> {
+  await client.post('/api/discovery', filters ?? {})
+}
+
+export async function promoteTicker(symbol: string): Promise<void> {
+  await client.post(`/api/tickers/${symbol}/promote`)
+}
+
+export async function untrackTicker(symbol: string): Promise<void> {
+  await client.post(`/api/tickers/${symbol}/untrack`)
 }

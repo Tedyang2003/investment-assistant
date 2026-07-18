@@ -1,14 +1,11 @@
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
-# Use of Pydantic Settings Class
+
 class Settings(BaseSettings):
-    # Standard Pydantic Settings
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8")
 
-    # Custom Settings
     database_url: str = "sqlite:///./data/investment_assistant.db"
-    
-    # Finance Data Settings
+
     data_provider: str = "yfinance"
     ticker_universe: list[str] = [
         "AAPL", "MSFT", "GOOGL", "AMZN", "SPY", "SOFI",
@@ -23,8 +20,19 @@ class Settings(BaseSettings):
         "persona.contrarian",
     ]
 
-    # CORS Settings
+    # Market-cap floor applied by NasdaqScreenerProvider when screening for new
+    # candidates, and the cap on how many candidates get pushed through the
+    # (expensive - one yfinance round-trip each) per-symbol ingest+score pipeline
+    # in a single discovery run.
+    discovery_min_market_cap: float = 2_000_000_000
+    discovery_max_candidates: int = 25
+
+    # How many candidates' data gets fetched from yfinance concurrently during
+    # discovery. Network-bound, not CPU-bound, so threads help here despite the
+    # GIL. Kept modest to avoid hammering yfinance hard enough to get rate-limited.
+    discovery_fetch_workers: int = 8
+
     cors_origins: list[str] = ["http://localhost:5173"]
 
-# Export the Settings Class
+
 settings = Settings()

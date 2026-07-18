@@ -6,9 +6,7 @@ from sqlalchemy.pool import StaticPool
 import app.storage.models  # noqa: F401  (registers tables on Base.metadata)
 from app.storage.database import Base
 
-# In memory DB for testing instead of actual DB 
-# Every test function that has this in its params uses this instead of
-# the normal local session
+
 @pytest.fixture
 def test_session_factory():
     """An in-memory SQLite DB shared across connections (StaticPool), so both

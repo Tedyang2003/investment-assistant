@@ -1,14 +1,14 @@
 :root {
   color-scheme: light;
   --surface-1: #fcfcfb;
-  --page: #f9f9f7;
+  --page: #ffffff;
   --text-primary: #0b0b0b;
   --text-secondary: #52514e;
   --text-muted: #898781;
   --gridline: #e1e0d9;
   --baseline: #c3c2b7;
   --border: rgba(11, 11, 11, 0.1);
-  --series-1: #2a78d6;
+  --series-1: #5c32e6;
   --good: #006300;
   --critical: #d03b3b;
   --warning-bg: #fff6e5;
@@ -26,7 +26,7 @@
     --gridline: #2c2c2a;
     --baseline: #383835;
     --border: rgba(255, 255, 255, 0.1);
-    --series-1: #3987e5;
+    --series-1: #5c32e6;
     --good: #0ca30c;
     --critical: #e66767;
     --warning-bg: #3a2f14;
@@ -66,7 +66,7 @@ table {
 
 th,
 td {
-  padding: 10px 12px;
+  padding: 15px 15px;
   text-align: left;
   border-bottom: 1px solid var(--gridline);
   font-variant-numeric: tabular-nums;
@@ -88,6 +88,10 @@ tbody tr:hover {
 
 tbody tr:last-child td {
   border-bottom: none;
+}
+
+tbody tr{
+  transition: 200ms ease;
 }
 
 .score-positive {
@@ -140,15 +144,85 @@ tbody tr:last-child td {
 .chart-toolbar {
   display: flex;
   flex-wrap: wrap;
-  gap: 16px;
-  align-items: center;
+  gap: 28px;
+  align-items: flex-end;
   margin-bottom: 8px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 14px 16px;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
 }
 
 .chart-toolbar-group {
   display: flex;
   gap: 4px;
   align-items: center;
+}
+
+/* Stacked label-over-field layout for actual filter inputs (search/type/exchange/
+   score/etc.) - distinct from .chart-toolbar-group, which stays a plain inline row
+   for button clusters and checkbox toggles elsewhere (e.g. PriceChart's chart-type
+   and range-preset buttons), where a stacked label would make no sense. */
+.filter-field {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.filter-field label {
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--text-muted);
+}
+
+.filter-field input,
+.filter-field select {
+  border: 1px solid var(--border);
+  background: var(--page);
+  color: var(--text-primary);
+  border-radius: 6px;
+  padding: 6px 10px;
+  height: 30px;
+  font-size: 0.85rem;
+  font-family: inherit;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.filter-field input:hover,
+.filter-field select:hover {
+  border-color: var(--baseline);
+}
+
+.filter-field input:focus-visible,
+.filter-field select:focus-visible {
+  outline: none;
+  border-color: var(--series-1);
+  box-shadow: 0 0 0 3px rgba(92, 50, 230, 0.18);
+}
+
+@media (prefers-color-scheme: dark) {
+  .filter-field input:focus-visible,
+  .filter-field select:focus-visible {
+    box-shadow: 0 0 0 3px rgba(92, 50, 230, 0.28);
+  }
+}
+
+.filter-entries-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  background: var(--page);
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  padding: 5px 12px;
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
 }
 
 .chart-toolbar-btn {
@@ -159,12 +233,49 @@ tbody tr:last-child td {
   padding: 4px 10px;
   font-size: 0.8rem;
   cursor: pointer;
+  transition: 200ms ease;
+}
+
+.chart-toolbar-btn:hover {
+  color: #fff;
+  background-color: var(--series-1);
 }
 
 .chart-toolbar-btn.active {
   background: var(--series-1);
   border-color: var(--series-1);
   color: #ffffff;
+}
+
+.spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--border);
+  border-top-color: var(--series-1);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.spinner-lg {
+  width: 48px;
+  height: 48px;
+  border-width: 4px;
+}
+
+.loading-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 64px 0;
 }
 
 .chart-toolbar-toggle {
@@ -202,4 +313,60 @@ tbody tr:last-child td {
 .rationale-list li {
   padding: 2px 0;
   font-size: 0.78rem;
+}
+
+.app-nav {
+  display: flex;
+  gap: 4px;
+  background: var(--surface-1);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 4px;
+  margin-bottom: 16px;
+}
+
+.app-nav a {
+  flex: 1;
+  text-align: center;
+  padding: 8px 0;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  text-decoration: none;
+  font-weight: 600;
+  font-size: 0.85rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.app-nav a:hover {
+  background: var(--gridline);
+}
+
+.app-nav a.active {
+  background: var(--series-1);
+  color: #ffffff;
+}
+
+.table-scroll {
+  max-height: 65vh;
+  overflow-y: auto;
+  border-radius: 8px;
+}
+
+.table-scroll table {
+  border-radius: 0;
+}
+
+.table-scroll th {
+  position: sticky;
+  top: 0;
+  background: var(--surface-1);
+  z-index: 1;
+}
+
+.pagination-bar {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px;
+  margin: 40px 0 20px;
 }

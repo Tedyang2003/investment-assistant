@@ -1,8 +1,6 @@
 from datetime import date
-
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.orm import Session
-
 from app.storage.models import AggregateScore, FundamentalsSnapshot, PriceBar, SignalScore, SignalSourceConfig, Ticker
 
 class TickerRepository:
@@ -31,6 +29,9 @@ class TickerRepository:
             ticker.asset_type = asset_type
             ticker.exchange = exchange
             ticker.is_active = is_active
+
+            # Set ticker latest update to now
+            ticker.updated_at = func.now()
         self.session.flush()
         return ticker
 
@@ -52,6 +53,21 @@ class TickerRepository:
                 select(Ticker).where(Ticker.origin == "discovered", Ticker.is_active.is_(False))
             )
         )
+    
+    def list_stale_discovered_candidates(self, limit: int) -> list[Ticker]:
+        """Pre Discovered-but-unpromoted candidates ordered oldest-refreshed-first, so a
+        refresh job that runs repeatedly makes progress through the whole pool instead
+        of getting stuck re-refreshing the same few every time."""
+        return list(
+            self.session.scalars(
+                select(Ticker)
+                .where(Ticker.origin == "discovered", Ticker.is_active.is_(False))
+                .order_by(Ticker.updated_at.asc())
+                .limit(limit)
+            )
+        )
+
+
 
     def promote(self, symbol: str) -> Ticker | None:
         """Marks a discovered candidate as part of the tracked universe, so future ingestion picks it up."""
@@ -101,6 +117,21 @@ class PriceBarRepository:
             )
         )
 
+    def get_latest_for_tickers(self, ticker_symbols: list[str]) -> dict[str, PriceBar]:
+        """One query for every symbol's most recent price bar, instead of one query
+        per symbol - same N+1-avoidance pattern as FundamentalsSnapshotRepository.
+        get_latest_for_tickers. Ordering by (ticker_symbol, date desc) means the
+        first row seen per symbol is already the latest one."""
+        rows = self.session.scalars(
+            select(PriceBar)
+            .where(PriceBar.ticker_symbol.in_(ticker_symbols))
+            .order_by(PriceBar.ticker_symbol, PriceBar.date.desc())
+        )
+        latest_by_symbol: dict[str, PriceBar] = {}
+        for row in rows:
+            latest_by_symbol.setdefault(row.ticker_symbol, row)
+        return latest_by_symbol
+
 
 class FundamentalsSnapshotRepository:
     def __init__(self, session: Session):
@@ -129,6 +160,22 @@ class FundamentalsSnapshotRepository:
             .order_by(FundamentalsSnapshot.as_of.desc())
             .limit(1)
         )
+
+    def get_latest_for_tickers(self, ticker_symbols: list[str]) -> dict[str, FundamentalsSnapshot]:
+        """One query for every symbol's latest snapshot, instead of one query per
+        symbol - avoids N+1 when listing a whole page of candidates. Ordering by
+        (ticker_symbol, as_of desc) means the first row seen per symbol is already
+        the latest one, so keeping just the first occurrence per symbol does the
+        "pick latest" work without a second pass or a subquery."""
+        rows = self.session.scalars(
+            select(FundamentalsSnapshot)
+            .where(FundamentalsSnapshot.ticker_symbol.in_(ticker_symbols))
+            .order_by(FundamentalsSnapshot.ticker_symbol, FundamentalsSnapshot.as_of.desc())
+        )
+        latest_by_symbol: dict[str, FundamentalsSnapshot] = {}
+        for row in rows:
+            latest_by_symbol.setdefault(row.ticker_symbol, row)
+        return latest_by_symbol
 
 
 class SignalSourceConfigRepository:
@@ -221,6 +268,12 @@ class AggregateScoreRepository:
     # Get a single ticker's aggregate row, if it's been scored yet
     def get(self, ticker_symbol: str) -> AggregateScore | None:
         return self.session.get(AggregateScore, ticker_symbol)
+
+    # One query for every symbol's aggregate row, instead of one query per symbol -
+    # avoids N+1 when listing a whole page of candidates.
+    def get_for_tickers(self, ticker_symbols: list[str]) -> dict[str, AggregateScore]:
+        rows = self.session.scalars(select(AggregateScore).where(AggregateScore.ticker_symbol.in_(ticker_symbols)))
+        return {row.ticker_symbol: row for row in rows}
 
     # Get a full board ORDER BY highest score
     def list_board(self, limit: int = 100) -> list[AggregateScore]:

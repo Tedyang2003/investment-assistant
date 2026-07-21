@@ -26,6 +26,7 @@ class Ticker(Base):
     # as "not yet promoted" for origin="discovered" candidates.
     is_active: Mapped[bool] = mapped_column(Boolean, default=True)
     created_at: Mapped[datetime] = mapped_column(DateTime, server_default=func.now())
+    updated_at: Mapped[datetime | None] = mapped_column(DateTime, server_default=func.now())
 
 
 class PriceBar(Base):

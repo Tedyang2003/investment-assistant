@@ -26,6 +26,9 @@ class TickerBoardRow(BaseModel):
     symbol: str
     name: str
     asset_type: str
+    exchange: str | None
+    market_cap: float | None
+    current_price: float | None
     aggregate_score: float
     source_count: int
     disagreement: float | None
@@ -53,7 +56,9 @@ class DiscoveryCandidateOut(BaseModel):
     symbol: str
     name: str
     asset_type: str
+    exchange: str | None
     market_cap: float | None
+    current_price: float | None
     aggregate_score: float | None
     source_count: int
     disagreement: float | None

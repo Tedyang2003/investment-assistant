@@ -54,6 +54,8 @@ export function TickerDetail() {
     queryKey: ['ticker', symbol],
     queryFn: () => fetchTickerDetail(symbol),
     enabled: symbol !== '',
+    refetchInterval: 10000
+
   })
 
   return (

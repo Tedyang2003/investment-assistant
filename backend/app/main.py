@@ -31,9 +31,18 @@ from app.storage.repositories import (
     TickerRepository,
 )
 
+from contextlib import asynccontextmanager
+from app import scheduler
+
 logger = logging.getLogger(__name__)
 
-app = FastAPI(title="Investment Assistant API")
+@asynccontextmanager
+async def lifespan(app:FastAPI):
+    scheduler.start()
+    yield
+    scheduler.stop()
+
+app = FastAPI(title="Investment Assistant API", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -63,16 +72,29 @@ def list_tickers() -> list[TickerBoardRow]:
     session = SessionLocal()
     try:
         tickers = TickerRepository(session)
+        fundamentals = FundamentalsSnapshotRepository(session)
+        price_bars = PriceBarRepository(session)
+
+        board = AggregateScoreRepository(session).list_board()
+        symbols = [entry.ticker_symbol for entry in board]
+        fundamentals_by_symbol = fundamentals.get_latest_for_tickers(symbols)
+        latest_bars_by_symbol = price_bars.get_latest_for_tickers(symbols)
+
         rows = []
-        for entry in AggregateScoreRepository(session).list_board():
+        for entry in board:
             ticker = tickers.get(entry.ticker_symbol)
             if ticker is None or not ticker.is_active:
                 continue
+            latest_fundamentals = fundamentals_by_symbol.get(entry.ticker_symbol)
+            latest_bar = latest_bars_by_symbol.get(entry.ticker_symbol)
             rows.append(
                 TickerBoardRow(
                     symbol=ticker.symbol,
                     name=ticker.name,
                     asset_type=ticker.asset_type,
+                    exchange=ticker.exchange,
+                    market_cap=latest_fundamentals.market_cap if latest_fundamentals is not None else None,
+                    current_price=latest_bar.close if latest_bar is not None else None,
                     aggregate_score=entry.aggregate_score,
                     source_count=entry.source_count,
                     disagreement=entry.disagreement,
@@ -212,11 +234,19 @@ def list_discovery_candidates(min_market_cap: float | None = None) -> list[Disco
         tickers = TickerRepository(session)
         aggregates = AggregateScoreRepository(session)
         fundamentals = FundamentalsSnapshotRepository(session)
+        price_bars = PriceBarRepository(session)
+
+        candidates = tickers.list_discovered_candidates()
+        symbols = [ticker.symbol for ticker in candidates]
+        aggregates_by_symbol = aggregates.get_for_tickers(symbols)
+        fundamentals_by_symbol = fundamentals.get_latest_for_tickers(symbols)
+        latest_bars_by_symbol = price_bars.get_latest_for_tickers(symbols)
 
         rows = []
-        for ticker in tickers.list_discovered_candidates():
-            aggregate = aggregates.get(ticker.symbol)
-            latest_fundamentals = fundamentals.get_latest(ticker.symbol)
+        for ticker in candidates:
+            aggregate = aggregates_by_symbol.get(ticker.symbol)
+            latest_fundamentals = fundamentals_by_symbol.get(ticker.symbol)
+            latest_bar = latest_bars_by_symbol.get(ticker.symbol)
             market_cap = latest_fundamentals.market_cap if latest_fundamentals is not None else None
 
             # Live view filter over the existing pool - doesn't touch what's stored,
@@ -230,7 +260,9 @@ def list_discovery_candidates(min_market_cap: float | None = None) -> list[Disco
                     symbol=ticker.symbol,
                     name=ticker.name,
                     asset_type=ticker.asset_type,
+                    exchange=ticker.exchange,
                     market_cap=market_cap,
+                    current_price=latest_bar.close if latest_bar is not None else None,
                     aggregate_score=aggregate.aggregate_score if aggregate is not None else None,
                     source_count=aggregate.source_count if aggregate is not None else 0,
                     disagreement=aggregate.disagreement if aggregate is not None else None,

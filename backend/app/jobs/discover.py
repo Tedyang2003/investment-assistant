@@ -12,8 +12,63 @@ from app.signals.personas import register_personas
 from app.signals.registry import SignalSourceRegistry
 from app.storage.database import SessionLocal
 from app.storage.repositories import FundamentalsSnapshotRepository, PriceBarRepository, TickerRepository
-
+from sqlalchemy.orm import Session
 logger = logging.getLogger(__name__)
+
+
+def _ingest_symbols(
+    symbols: list[str],
+    data_provider: DataProvider, 
+    tickers: TickerRepository, 
+    price_bars: PriceBarRepository,
+    fundamentals: FundamentalsSnapshotRepository, 
+    session: Session,
+) -> list[str]:
+    """Fetches `symbols` concurrently (network-bound, no DB access - safe across
+    threads) then persists sequentially on the caller's session (SQLite writes need
+    to serialize anyway). One bad symbol is logged and skipped, not fatal to the
+    batch. Shared by run_discovery (brand-new candidates) and
+    refresh_discovery_candidates (existing candidates due for a refresh) - both need
+    the same fetch/persist/isolate pattern, just for a different source symbol list.
+    Returns the symbols that were actually persisted, ready to be scored."""
+    fetched_by_symbol: dict[str, FetchedSymbolData | Exception] = {}
+    if symbols: 
+        with ThreadPoolExecutor(max_workers=settings.discovery_fetch_workers) as executor: 
+            future_to_symbol = {
+                executor.submit(fetch_symbol_data, symbol, data_provider): symbol for symbol in symbols
+            }
+        
+            for future in as_completed(future_to_symbol):
+                symbol = future_to_symbol[future]
+                try: 
+                    fetched_by_symbol[symbol] =  future.result()
+                except Exception as exc: 
+                    fetched_by_symbol[symbol] = exc
+
+    persisted_symbols = []
+    for symbol in symbols: 
+        try: 
+            fetched = fetched_by_symbol[symbol]
+
+            if isinstance(fetched, Exception):
+                raise fetched
+
+            # Prevent silent flipping of promotion
+            existing = tickers.get(symbol)
+            is_active = existing.is_active if existing is not None else False
+            
+            if not persist_symbol_data(symbol, fetched, tickers, price_bars, fundamentals, origin="discovered", is_active=is_active):
+                logger.warning(f"Skipping candidate {symbol}: no ticker metadata found")
+                continue
+
+            session.commit()
+            persisted_symbols.append(symbol)
+            logger.info(f"Ingested Discovery Candidate {symbol}")
+        except Exception: 
+            session.rollback()
+            logger.exception(f"Failed to ingest discovery candidate {symbol}")
+        
+    return persisted_symbols
 
 
 # Screens for ticker candidates the DB has never seen before (tracked, untracked-
@@ -55,47 +110,9 @@ def run_discovery(
         # known in any form is skipped before the cap is applied, not after, so repeat
         # runs actually reach further down the list instead of re-spending the whole
         # budget on names already found.
-        new_candidates = [c for c in candidates if tickers.get(c.symbol) is None][: criteria.max_candidates]
 
-        # Fetching is network-bound (yfinance round-trips per symbol) with no DB
-        # access at all, so it's safe - and much faster - to run concurrently across
-        # candidates. Persisting stays sequential below: SQLite writes need to
-        # serialize anyway, and per-candidate isolation is easiest to reason about
-        # one commit at a time. A fetch failure is captured here and re-raised in
-        # the sequential loop, so it still hits the same log-and-skip path as before.
-        fetched_by_symbol: dict[str, FetchedSymbolData | Exception] = {}
-        if new_candidates:
-            with ThreadPoolExecutor(max_workers=settings.discovery_fetch_workers) as executor:
-                future_to_symbol = {
-                    executor.submit(fetch_symbol_data, c.symbol, data_provider): c.symbol for c in new_candidates
-                }
-                for future in as_completed(future_to_symbol):
-                    symbol = future_to_symbol[future]
-                    try:
-                        fetched_by_symbol[symbol] = future.result()
-                    except Exception as exc:
-                        fetched_by_symbol[symbol] = exc
-
-        scored_symbols = []
-        for candidate in new_candidates:
-            symbol = candidate.symbol
-            try:
-                fetched = fetched_by_symbol[symbol]
-                if isinstance(fetched, Exception):
-                    raise fetched
-
-                if not persist_symbol_data(
-                    symbol, fetched, tickers, price_bars, fundamentals, origin="discovered", is_active=False
-                ):
-                    logger.warning("Skipping candidate %s: no ticker metadata available", symbol)
-                    continue
-
-                session.commit()
-                scored_symbols.append(symbol)
-                logger.info("Ingested discovery candidate %s", symbol)
-            except Exception:
-                session.rollback()
-                logger.exception("Failed to ingest discovery candidate %s", symbol)
+        new_symbols = [c.symbol for c in candidates if tickers.get(c.symbol) is None][ : criteria.max_candidates]
+        scored_symbols = _ingest_symbols(new_symbols, data_provider, tickers, price_bars, fundamentals, session)
 
         if scored_symbols:
             score_symbols(scored_symbols, registry, session)
@@ -103,6 +120,32 @@ def run_discovery(
         session.close()
 
 
+
+def refresh_discovery_candidates(
+    data_provider: DataProvider | None = None, 
+    registry: SignalSourceRegistry | None = None, 
+    batch_size: int | None = None,
+) -> None:
+    data_provider = data_provider or YFinanceDataProvider()
+    if registry is None: 
+        registry = SignalSourceRegistry()
+        register_personas(registry)
+    batch_size = batch_size if batch_size is not None else settings.discovery_refresh_batch_size
+
+    session = SessionLocal()
+    try: 
+        tickers = TickerRepository(session)
+        price_bars = PriceBarRepository(session)
+        fundamentals = FundamentalsSnapshotRepository(session)
+
+        stale_symbols = [t.symbol for t in tickers.list_stale_discovered_candidates(batch_size)]
+        refreshed_symbols = _ingest_symbols(stale_symbols, data_provider, tickers, price_bars, fundamentals, session)
+        if refreshed_symbols:
+            score_symbols(refreshed_symbols, registry, session)
+    finally: 
+        session.close()
+
 if __name__ == "__main__":
     logging.basicConfig(level=logging.INFO)
     run_discovery()
+    refresh_discovery_candidates()

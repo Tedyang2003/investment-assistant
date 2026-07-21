@@ -5,6 +5,9 @@ export interface TickerBoardRow {
   symbol: string
   name: string
   asset_type: string
+  exchange: string | null
+  market_cap: number | null
+  current_price: number | null
   aggregate_score: number
   source_count: number
   disagreement: number | null
@@ -51,7 +54,9 @@ export interface DiscoveryCandidateOut {
   symbol: string
   name: string
   asset_type: string
+  exchange: string | null
   market_cap: number | null
+  current_price: number | null
   aggregate_score: number | null
   source_count: number
   disagreement: number | null
@@ -67,3 +72,4 @@ export interface SignalSourceOut {
   enabled: boolean
   weight: number
 }
+

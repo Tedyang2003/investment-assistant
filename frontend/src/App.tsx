@@ -4,14 +4,14 @@ import { Discover } from './pages/Discover'
 import { TickerDetail } from './pages/TickerDetail'
 
 function navLinkClassName({ isActive }: { isActive: boolean }): string {
-  return `chart-toolbar-btn${isActive ? ' active' : ''}`
+  return isActive ? 'active' : ''
 }
 
 function App() {
   return (
     <BrowserRouter>
-      <h1 style={{ fontSize: '1.4rem' }}>Investment Assistant</h1>
-      <nav className="chart-toolbar" style={{ marginBottom: 16 }}>
+      <h1 style={{ fontSize: '1.4rem' }}>Welcome back</h1>
+      <nav className="app-nav">
         <NavLink to="/board" className={navLinkClassName}>
           Board
         </NavLink>

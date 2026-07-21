@@ -1,3 +1,4 @@
+import math
 from datetime import date
 
 import yfinance as yf
@@ -29,14 +30,18 @@ class YFinanceDataProvider(DataProvider):
 
         bars = []
         for row_date, row in history.iterrows():
+            open_, high, low, close = float(row["Open"]), float(row["High"]), float(row["Low"]), float(row["Close"])
+
+            # yfinance sometimes returns NaN OHLC for a data-gap day (common on thin/
+            # OTC-adjacent tickers) - Python's sqlite3 driver silently binds NaN as
+            # NULL, which then fails price_bars' NOT NULL columns. Skip the bar
+            # entirely rather than persist a meaningless price for that day.
+            if math.isnan(open_) or math.isnan(high) or math.isnan(low) or math.isnan(close):
+                continue
+
             bars.append(
                 ProviderPriceBar(
-                    date=row_date.date(),
-                    open=float(row["Open"]),
-                    high=float(row["High"]),
-                    low=float(row["Low"]),
-                    close=float(row["Close"]),
-                    volume=int(row["Volume"]),
+                    date=row_date.date(), open=open_, high=high, low=low, close=close, volume=int(row["Volume"])
                 )
             )
         return bars
